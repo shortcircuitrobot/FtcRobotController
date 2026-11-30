@@ -55,17 +55,17 @@ public class Constants {
                 c.strafeTranslational.set(Controller.piecewise(secondaryTranslationalLateral).put(2.5, primaryTranslationalLateral));
 
                 c.coast.set(Controller.proportionalFeedforward(0.01676480095096104));
-                c.brake.set(Controller.proportionalFeedforward(0.014250080808316882 * 1.5));
+                c.brake.set(Controller.proportionalFeedforward(0.014250080808316882 * 2.0)); // stronger braking (was * 1.5)
 
                 c.headingFeedback.set(Controller.proportional(2.9916847987934494));
                 c.headingBrakeCoefficients.set(Vector2D.cartesian(0.0493050285221533 * 1.5, 0.00394912059464234 * 1.5));
 
                 c.linearBrakeCoefficients.set(Matrix.diag(0.0489971469831598 * 1.5, 0.069065925658806 * 1.5));
                 c.quadraticBrakeCoefficients.set(Matrix.diag(0.0020568915851435342 * 1.5, 0.0014691025366729165 * 1.5));
-                c.maxBrakingPower.set(0.6);
+                c.maxBrakingPower.set(0.8); // allow more braking power for the higher speed (was 0.6)
 
-                c.maxPathSpeed.set(0.6); // Cap target path speed to 60% of max speed (was 0.3)
-                c.maxVelocityConstraint.set(30.0); // Cap velocity to 30 inches/second (was 15)
+                c.maxPathSpeed.set(0.75); // Cap target path speed to 75% of max speed (was 0.6)
+                c.maxVelocityConstraint.set(40.0); // Cap velocity to 40 inches/second (was 30)
 
                 c.maxAchievableForwardVelocity.set(61.961372145639096);
                 c.maxAchievableStrafeVelocity.set(54.10417246228246);
