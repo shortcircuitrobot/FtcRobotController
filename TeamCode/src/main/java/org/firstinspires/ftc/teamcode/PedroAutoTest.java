@@ -30,7 +30,7 @@ package org.firstinspires.ftc.teamcode;
  *
  *  auto.goToGardenShort()    Short route to the garden. Call it when the robot is at about
  *                            (57.23, 10.48) (Pedro Pathing): turn to 180, then drive forward
- *                            to (11.57, 9). Intake runs on the drive and for 2.5 more
+ *                            to (9.57, 9.5), about 0.5" off the wall. Intake runs on the drive and for 2.5 more
  *                            seconds after arriving.
  *
  *  auto.goToBlueGardenLong()   BLUE version of goToGardenLong() - same route rotated 180°
@@ -38,12 +38,11 @@ package org.firstinspires.ftc.teamcode;
  *                              Start ~(87.15, 15.09) facing -90, ends at the blue garden (132.43, 135).
  *
  *  auto.goToBlueGardenShort()  BLUE version of goToGardenShort() - same route rotated 180°.
- *                              Call it at ~(86.77, 133.52): turn to 0, drive to (132.43, 135),
+ *                              Call it at ~(86.77, 133.52): turn to 0, drive to (134.43, 134.5),
  *                              intake 2.5 more seconds there.
  *
- *  auto.goToRedParkingShort()  Short route to the RED parking zone. Call it at ~(57.53, 129.25)
- *                              (Pedro Pathing): drive straight to (6.91, 109.62) keeping its
- *                              current heading, then turn in place to 27°.
+ *  auto.goToRedParkingShort()  Short route to the RED parking zone (Pedro Pathing): from wherever
+ *                              the robot is, turn to face (12, 105), then drive forward straight to it.
  *
  *  auto.goTo(x, y)           Turn to face any field point (inches), then drive forward
  *                            straight to it (Pedro Pathing). Skips if already within 2".
@@ -80,7 +79,7 @@ package org.firstinspires.ftc.teamcode;
  *  GARDEN_LONG_YELLOW_X/Y, GARDEN_LONG_ORANGE_X/Y, GARDEN_LONG_GREEN_X/Y,
  *  GARDEN_LONG_DRIVE_DEG, GARDEN_LONG_END_DEG,
  *  GARDEN_SHORT_START_X/Y, GARDEN_SHORT_END_X/Y, GARDEN_SHORT_END_DEG, GARDEN_SHORT_EXTRA_INTAKE_MS,
- *  PARK_SHORT_START_X/Y, PARK_SHORT_END_X/Y, PARK_SHORT_END_DEG,
+ *  PARK_SHORT_START_X/Y, PARK_SHORT_END_X/Y,
  *  TURN_TOLERANCE_DEG, TURN_TIMEOUT_MS
  *
  * ============================================================================
@@ -121,15 +120,18 @@ public class PedroAutoTest extends LinearOpMode {
         // Test routine: one of each method
         schedule(sequential(
                 auto.backward(5),// drive 17" forward
-                auto.waitSeconds(1),   // wait 1 second
-                auto.shooter(5),     // shoot for 7 seconds
-                auto.forward(4),    // drive 15" backward -> about (57.5, 10.5), the short-route start
-                auto.goToGardenShort(), // turn to 180, drive into the garden (intake on that drive)
-                auto.backward(45.7),
-                auto.turnTo(-90),
-                auto.backward(5),
-                auto.shooter(5),
-                auto.forward(5)
+              //  auto.waitSeconds(1),   // wait 1 second
+               // auto.shooter(5),     // shoot for 7 seconds
+               // auto.forward(4),    // drive 15" backward -> about (57.5, 10.5), the short-route start
+               // auto.goToGardenShort(), // turn to 180, drive into the garden (intake on that drive)
+                //auto.backward(45.7),
+                //auto.turnTo(-90),
+                //auto.backward(5),
+                //auto.shooter(5),
+                //auto.forward(4),// ends at about (55.27, 9.5), facing -90
+                auto.turnTo(-60),
+                auto.goTo(3,98)
+
         ));
 
         while (opModeIsActive()) {

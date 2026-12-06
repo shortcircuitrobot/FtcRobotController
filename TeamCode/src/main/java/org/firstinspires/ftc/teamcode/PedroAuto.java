@@ -58,7 +58,7 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
  *                              to it. Skips if already within 2".   Example: auto.goTo(72, 72)
  *
  *  auto.goToGardenShort()      RED. Call at ~(57.23, 10.48): turn to 180, then drive forward to
- *                              the red garden (11.57, 9). Intake runs on the drive and for
+ *                              the red garden (9.57, 9.5), about 0.5" off the wall. Intake runs on the drive and for
  *                              2.5 more seconds after arriving.
  *
  *  auto.goToGardenLong()       RED. Call at ~(56.85, 128.91) facing 90: back down to (58.28, 59.08),
@@ -66,14 +66,14 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
  *                              Intake runs only on the last drive (orange to green).
  *
  *  auto.goToBlueGardenShort()  BLUE version of goToGardenShort() (red route rotated 180°).
- *                              Call at ~(86.77, 133.52): turn to 0, drive to (132.43, 135),
+ *                              Call at ~(86.77, 133.52): turn to 0, drive to (134.43, 134.5),
  *                              intake 2.5 more seconds there.
  *
  *  auto.goToBlueGardenLong()   BLUE version of goToGardenLong() (red route rotated 180°).
  *                              Call at ~(87.15, 15.09) facing -90, ends at the blue garden (132.43, 135).
  *
- *  auto.goToRedParkingShort()  RED. Call at ~(57.53, 129.25): drive straight to (6.91, 109.62)
- *                              keeping its current heading, then turn in place to 27°.
+ *  auto.goToRedParkingShort()  RED. From wherever the robot is: turn to face the red parking
+ *                              spot (12, 105), then drive forward straight to it.
  *
  *  auto.shooter(seconds)       Spin up and shoot for this many seconds, then stop. Feeds
  *                              (transfer + intake) only when the shooter is up to speed.
@@ -107,7 +107,7 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
  *  GARDEN_LONG_YELLOW_X/Y, GARDEN_LONG_ORANGE_X/Y, GARDEN_LONG_GREEN_X/Y,
  *  GARDEN_LONG_DRIVE_DEG, GARDEN_LONG_END_DEG,
  *  GARDEN_SHORT_START_X/Y, GARDEN_SHORT_END_X/Y, GARDEN_SHORT_END_DEG, GARDEN_SHORT_EXTRA_INTAKE_MS,
- *  PARK_SHORT_START_X/Y, PARK_SHORT_END_X/Y, PARK_SHORT_END_DEG,
+ *  PARK_SHORT_START_X/Y, PARK_SHORT_END_X/Y,
  *  TURN_TOLERANCE_DEG, TURN_TIMEOUT_MS
  *
  *  ---- Example OpMode loop ----
@@ -150,17 +150,17 @@ public class PedroAuto {
     // goToGardenShort() route: call it when the robot is at about (57.23, 10.48)
     public static final double GARDEN_SHORT_START_X = 57.23;  // where the robot should be when called
     public static final double GARDEN_SHORT_START_Y = 10.48;
-    public static final double GARDEN_SHORT_END_X = 11.57;    // end: the garden
-    public static final double GARDEN_SHORT_END_Y = 9;
+    public static final double GARDEN_SHORT_END_X = 9.57;     // end: the garden (was 11.57, moved 2" further forward)
+    public static final double GARDEN_SHORT_END_Y = 9.5;      // 18"-wide robot facing 180: side touches the wall at Y=9,
+                                                              // so 9.5 leaves about a 0.5" gap (lower = closer, 9 = touching)
     public static final double GARDEN_SHORT_END_DEG = 180;    // turn to this, then drive in (intake first)
     public static final double GARDEN_SHORT_EXTRA_INTAKE_MS = 2500; // keep intaking this long after arriving
 
-    // goToRedParkingShort() route: call it when the robot is at about (57.53, 129.25)
-    public static final double PARK_SHORT_START_X = 57.53;  // where the robot should be when called
-    public static final double PARK_SHORT_START_Y = 129.25;
-    public static final double PARK_SHORT_END_X = 6.91;     // end: inside the red parking zone
-    public static final double PARK_SHORT_END_Y = 109.62;
-    public static final double PARK_SHORT_END_DEG = 27;     // turn to this once parked
+    // goToRedParkingShort() route: turn to face the spot, then drive forward to it
+    public static final double PARK_SHORT_START_X = 55.27;  // where PedroAutoTest's routine ends (reference only)
+    public static final double PARK_SHORT_START_Y = 9.5;
+    public static final double PARK_SHORT_END_X = 12;       // end: the red parking zone
+    public static final double PARK_SHORT_END_Y = 105;
 
     // ---------------- Turn-in-place settings ----------------
     public static final double TURN_TOLERANCE_DEG = 2.0; // close enough to the target heading
@@ -235,11 +235,17 @@ public class PedroAuto {
         stopShooter();       // shooter, transfer and intake off
     }
 
-    /** Adds the robot's position and heading to telemetry (call telemetry.update() yourself). */
+    /**
+     * Adds the robot's position and heading to telemetry, plus the intake / transfer / shooter
+     * power so you can see when each one is on (call telemetry.update() yourself).
+     */
     public void showPose() {
         telemetry.addData("X (in)", "%.2f", follower.pose().x());
         telemetry.addData("Y (in)", "%.2f", follower.pose().y());
         telemetry.addData("Heading (deg)", "%.2f", Math.toDegrees(follower.pose().heading()));
+        telemetry.addData("Intake power", "%.2f", intakeMotor.getPower());
+        telemetry.addData("Transfer power", "%.2f", transferMotor.getPower());
+        telemetry.addData("Shooter power", "%.2f", shooterMotor.getPower());
     }
 
     // ---------------- Wait ----------------
@@ -362,8 +368,10 @@ public class PedroAuto {
             Pose green = fieldPose(GARDEN_LONG_GREEN_X, GARDEN_LONG_GREEN_Y, end, blue);
 
             return sequential(
+                    instant(this::stopIntake),                                          // 0. make sure the intake is OFF
                     follow(follower, Paths.line(startFacing, yellow).constant(drive)),  // 1. back to yellow
                     follow(follower, Paths.line(yellow, orange).constant(drive)),       // 2. back to orange
+                    instant(this::stopIntake),                                          //    intake still OFF
                     turnInPlace(orangeTurned),                                          // 3. turn (red 180 / blue 0)
                     deadline(                                                           // 4. forward into the garden...
                             follow(follower, Paths.line(orangeTurned, green).constant(end)),
@@ -378,7 +386,8 @@ public class PedroAuto {
      * Short route to the garden. Call it when the robot is at about
      * (GARDEN_SHORT_START_X, GARDEN_SHORT_START_Y) = (57.23, 10.48). Uses Pedro Pathing:
      *  1. Turns in place to face 180.
-     *  2. Drives forward to the garden (11.57, 9), facing 180, WITH THE INTAKE RUNNING.
+     *  2. Drives forward to the garden (9.57, 9.5), facing 180, WITH THE INTAKE RUNNING.
+     *     Y = 9.5 keeps the 18"-wide robot about 0.5" off the start wall (no collision).
      *  3. Keeps the intake running for 2.5 more seconds at the garden (GARDEN_SHORT_EXTRA_INTAKE_MS).
      *  4. Stops the intake.
      * The intake is off during the turn. It does NOT drive to the start point first.
@@ -394,7 +403,7 @@ public class PedroAuto {
     /**
      * BLUE version of goToGardenShort(): the same route, rotated 180° around the field
      * center (worked out automatically from the red waypoints). Call it when the robot is
-     * at about (86.77, 133.52): turn to 0, then drive forward to the blue garden (132.43, 135)
+     * at about (86.77, 133.52): turn to 0, then drive forward to the blue garden (134.43, 134.5)
      * with the intake running, then keep intaking 2.5 more seconds there.
      *
      * Example: auto.goToBlueGardenShort()
@@ -413,6 +422,7 @@ public class PedroAuto {
             Pose garden = fieldPose(GARDEN_SHORT_END_X, GARDEN_SHORT_END_Y, end, blue);
 
             return sequential(
+                    instant(this::stopIntake),                                 // 0. make sure the intake is OFF for the turn
                     turnInPlace(turned),                                       // 1. turn (red 180 / blue 0)
                     deadline(                                                  // 2. forward into the garden...
                             follow(follower, Paths.line(turned, garden).constant(end)),
@@ -450,11 +460,12 @@ public class PedroAuto {
     }
 
     /**
-     * Short route to the RED parking zone. Call it when the robot is at about
-     * (PARK_SHORT_START_X, PARK_SHORT_START_Y) = (57.53, 129.25). Uses Pedro Pathing:
-     *  1. Drives straight to (6.91, 109.62), KEEPING whatever heading it already has (no turn first).
-     *  2. Once there, turns in place to 27°.
-     * It does NOT drive to the start point first.
+     * Short route to the RED parking zone (PARK_SHORT_END_X, PARK_SHORT_END_Y) = (12, 105).
+     * Works from wherever the robot is; in PedroAutoTest it starts at about (55.27, 9.5) facing -90.
+     * Uses Pedro Pathing:
+     *  1. Turns in place to face the parking spot (about 114° from (55.27, 9.5)).
+     *  2. Drives forward straight to (12, 105) (about 105" from (55.27, 9.5)).
+     * It parks facing the direction it drove. Skips the move if already within 2".
      *
      * Example: auto.goToRedParkingShort()
      *
@@ -462,22 +473,11 @@ public class PedroAuto {
      */
     public Command goToRedParkingShort() {
         return lazy(() -> {
-            Pose here = follower.pose();
-            double keep = here.heading();                              // keep the current heading
-            double finalHeading = Math.toRadians(PARK_SHORT_END_DEG);  // 27°
-
-            Pose spot = new Pose(PARK_SHORT_END_X, PARK_SHORT_END_Y, keep);
-            Pose parked = new Pose(PARK_SHORT_END_X, PARK_SHORT_END_Y, finalHeading);
-
-            // Already at the spot? Just do the final turn
-            if (Math.hypot(spot.x() - here.x(), spot.y() - here.y()) < ALREADY_THERE_INCHES) {
-                return turnInPlace(parked);
+            List<Command> moves = turnAndDrive(follower.pose(), PARK_SHORT_END_X, PARK_SHORT_END_Y); // turn, then forward
+            if (moves.isEmpty()) {
+                return instant(() -> telemetry.addData("Parking", "Already there, skipped"));
             }
-
-            return sequential(
-                    follow(follower, Paths.line(here, spot).constant(keep)),  // 1. straight there, same heading
-                    turnInPlace(parked)                                       // 2. turn to 27°
-            );
+            return sequential(moves.toArray(new Command[0]));
         });
     }
 
