@@ -1,144 +1,61 @@
 package org.firstinspires.ftc.teamcode;
 
+import com.qualcomm.hardware.limelightvision.LLResult;
+import com.qualcomm.hardware.limelightvision.Limelight3A;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 
-import org.firstinspires.ftc.robotcore.external.Telemetry;
-import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
-import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
-import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
-import org.firstinspires.ftc.vision.VisionPortal;
-import org.firstinspires.ftc.vision.apriltag.AprilTagDetection;
-import org.firstinspires.ftc.vision.apriltag.AprilTagGameDatabase;
-import org.firstinspires.ftc.vision.apriltag.AprilTagLibrary;
-import org.firstinspires.ftc.vision.apriltag.AprilTagProcessor;
-import org.firstinspires.ftc.vision.apriltag.AprilTagSingleDetection;
-
-import java.util.ArrayList;
-import java.util.List;
-
 /**
- * Reusable camera helper for OpModes (like PedroAuto, but for the webcam).
+ * Helper class for the Limelight 3A camera (like PedroAuto, but for the camera).
  *
- * Sets up the webcam and AprilTag detection once, with the same settings as the TeleOp
- * in AprilTagtrackingFTC1, so every OpMode can share it instead of copying code.
+ * Create it once at the start of runOpMode():
+ *     Camera camera = new Camera(hardwareMap);
  *
- * ============================================================================
- *  ALL THE METHODS YOU CAN USE
- * ============================================================================
+ * ---- Methods ----
  *
- *  Create it once at the start of runOpMode():
- *      Camera camera = new Camera(hardwareMap, telemetry);
+ *  camera.isAprilTagFound()   true if the Limelight sees an AprilTag RIGHT NOW, false if not.
+ *                             Checks the newest result every time you call it (live).
+ *                             Example: if (camera.isAprilTagFound()) { ... }
  *
- *  camera.getTags()           All AprilTags the camera can see right now (with size info).
- *  camera.getTag(id)          The tag with this ID if the camera sees it, otherwise null.
- *                             Example: camera.getTag(20)
- *  camera.seesTag(id)         true if the camera sees the tag with this ID right now.
- *                             Example: if (camera.seesTag(20)) { ... }
- *  camera.showTags()          Add every visible tag (ID, distance, angle) to telemetry
- *                             (call telemetry.update() yourself).
- *  camera.close()             Turn the camera off (call when the OpMode ends).
+ * ---- Settings (the constants just below) ----
  *
- *  ---- Settings (the constants just below) ----
- *
- *  WEBCAM_NAME, CAMERA_WIDTH, CAMERA_HEIGHT, TAG_SIZE_INCHES, DECIMATION
- * ============================================================================
+ *  LIMELIGHT_NAME, APRILTAG_PIPELINE, POLL_RATE_HZ, MAX_STALENESS_MS
  */
 public class Camera {
 
-    // ---------------- Settings (same as the TeleOp in AprilTagtrackingFTC1) ----------------
-    public static final String WEBCAM_NAME = "Webcam 1";   // name in the robot configuration
-    public static final int CAMERA_WIDTH = 640;            // camera resolution
-    public static final int CAMERA_HEIGHT = 480;
-    public static final double TAG_SIZE_INCHES = 6.75;     // size used for tags 0-19
-    public static final int DECIMATION = 3;                // higher = faster but shorter range
+    public static final String LIMELIGHT_NAME = "limelight"; // name in the robot configuration
+    public static final int APRILTAG_PIPELINE = 0;           // Limelight pipeline set up for AprilTags
+    public static final int POLL_RATE_HZ = 100;              // how often to ask the Limelight for new data
+    public static final long MAX_STALENESS_MS = 100;         // ignore results older than this (keeps it live)
 
-    private final Telemetry telemetry;
-    private final AprilTagProcessor aprilTag;
-    private final VisionPortal visionPortal;
+    private final Limelight3A limelight;
 
     /**
-     * Creates the helper and starts the webcam with AprilTag detection.
+     * Connects to the Limelight, switches to the AprilTag pipeline, and starts it.
      *
      * @param hardwareMap the OpMode's hardwareMap
-     * @param telemetry   the OpMode's telemetry (for status messages)
      */
-    public Camera(HardwareMap hardwareMap, Telemetry telemetry) {
-        this.telemetry = telemetry;
-
-        // Tag library: the official game tags, plus tags 0-19 at 6.75" (same as the TeleOp)
-        AprilTagLibrary.Builder tagLibraryBuilder = new AprilTagLibrary.Builder();
-        tagLibraryBuilder.addTags(AprilTagGameDatabase.getCurrentGameTagLibrary());
-        for (int id = 0; id < 20; id++) {
-            tagLibraryBuilder.addTag(id, "Tag " + id, TAG_SIZE_INCHES, DistanceUnit.INCH);
-        }
-        AprilTagLibrary tagLibrary = tagLibraryBuilder.build();
-
-        // AprilTag processor: distances in inches, angles in degrees
-        aprilTag = new AprilTagProcessor.Builder()
-                .setDrawAxes(false)
-                .setDrawCubeProjection(false)
-                .setDrawTagOutline(true)
-                .setTagFamily(AprilTagProcessor.TagFamily.TAG_36h11)
-                .setTagLibrary(tagLibrary)
-                .setOutputUnits(DistanceUnit.INCH, AngleUnit.DEGREES)
-                .build();
-        aprilTag.setDecimation(DECIMATION);
-
-        // Start the webcam
-        visionPortal = new VisionPortal.Builder()
-                .setCamera(hardwareMap.get(WebcamName.class, WEBCAM_NAME))
-                .setCameraResolution(new android.util.Size(CAMERA_WIDTH, CAMERA_HEIGHT))
-                .addProcessor(aprilTag)
-                .build();
+    public Camera(HardwareMap hardwareMap) {
+        limelight = hardwareMap.get(Limelight3A.class, LIMELIGHT_NAME);
+        limelight.setPollRateHz(POLL_RATE_HZ);
+        limelight.pipelineSwitch(APRILTAG_PIPELINE);
+        limelight.start();
     }
 
     /**
-     * All AprilTags the camera can see right now that have size info
-     * (so their distance and angle are known).
+     * Live check: does the Limelight see an AprilTag right now?
+     *
+     * Returns true only if the newest result is valid, fresh (newer than MAX_STALENESS_MS)
+     * and contains at least one AprilTag. Otherwise returns false.
+     * Call it whenever you need to know (for example every loop) - it always uses the newest data.
      */
-    public List<AprilTagSingleDetection> getTags() {
-        List<AprilTagSingleDetection> tags = new ArrayList<>();
-        for (AprilTagDetection detection : aprilTag.getDetections()) {
-            if (detection instanceof AprilTagSingleDetection) {
-                AprilTagSingleDetection tag = (AprilTagSingleDetection) detection;
-                if (tag.metadata != null) {
-                    tags.add(tag);
-                }
-            }
+    public boolean isAprilTagFound() {
+        LLResult result = limelight.getLatestResult();
+        if (result == null || !result.isValid()) {
+            return false;                                   // no usable data
         }
-        return tags;
-    }
-
-    /** The tag with this ID if the camera sees it right now, otherwise null. */
-    public AprilTagSingleDetection getTag(int id) {
-        for (AprilTagSingleDetection tag : getTags()) {
-            if (tag.id == id) {
-                return tag;
-            }
+        if (result.getStaleness() > MAX_STALENESS_MS) {
+            return false;                                   // data is too old, not live
         }
-        return null;
-    }
-
-    /** true if the camera sees the tag with this ID right now. */
-    public boolean seesTag(int id) {
-        return getTag(id) != null;
-    }
-
-    /**
-     * Adds every visible tag to telemetry: ID, distance (inches) and angle (degrees).
-     * Call telemetry.update() yourself.
-     */
-    public void showTags() {
-        List<AprilTagSingleDetection> tags = getTags();
-        telemetry.addData("Tags seen", tags.size());
-        for (AprilTagSingleDetection tag : tags) {
-            telemetry.addData("Tag " + tag.id, "range %.1f in, bearing %.1f°, yaw %.1f°",
-                    tag.ftcPose.range, tag.ftcPose.bearing, tag.ftcPose.yaw);
-        }
-    }
-
-    /** Turns the camera off. Call it when the OpMode ends. */
-    public void close() {
-        visionPortal.close();
+        return !result.getFiducialResults().isEmpty();      // true if at least one AprilTag is seen
     }
 }
