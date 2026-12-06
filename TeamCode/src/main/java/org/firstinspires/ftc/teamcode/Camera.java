@@ -58,4 +58,14 @@ public class Camera {
         }
         return !result.getFiducialResults().isEmpty();      // true if at least one AprilTag is seen
     }
+    public boolean getVelocity() {
+        LLResult result = limelight.getLatestResult();
+        if (result == null || !result.isValid()) {
+            return false;                                   // no usable data
+        }
+        if (result.getStaleness() > MAX_STALENESS_MS) {
+            return false;                                   // data is too old, not live
+        }
+        return !result.getFiducialResults().isEmpty();      // true if at least one AprilTag is seen
+    }
 }

@@ -138,6 +138,7 @@ public class AprilTagtrackingFTC1 extends LinearOpMode
         double  drive           = 0;        // Desired forward power/speed (-1 to +1)
         double  strafe          = 0;        // Desired strafe power/speed (-1 to +1)
         double  turn            = 0;        // Desired turning power/speed (-1 to +1)
+        double  shotDistance    = ShooterRpmTable.DEFAULT_DISTANCE_IN; // last seen tag range (inches), used for shooter RPM
 
         // Initialize the Apriltag Detection process
         initAprilTag();
@@ -154,6 +155,7 @@ public class AprilTagtrackingFTC1 extends LinearOpMode
 
         shooterMotor.setDirection(DcMotor.Direction.FORWARD);
         shooterMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+        shooterMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER); // needed for setVelocity() (RPM control)
 
         transferMotor.setDirection(DcMotor.Direction.REVERSE);
         transferMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
@@ -219,6 +221,12 @@ public class AprilTagtrackingFTC1 extends LinearOpMode
                 }
             }
 
+            // Remember the latest tag distance so the shooter RPM can follow it.
+            // If the tag is lost, keep the last distance we saw.
+            if (targetFound) {
+                shotDistance = desiredTag.ftcPose.range;
+            }
+
             // Tell the driver what we see, and what to do.
             if (targetFound) {
                 telemetry.addData("\n>","HOLD Left-Bumper to Drive to Target\n");
@@ -265,24 +273,27 @@ public class AprilTagtrackingFTC1 extends LinearOpMode
             }
 
             // Mechanism Controls:
-            // Right Bumper = Shooter & Transfer (0.51) - Transfer starts when shooter speed > 3000 RPM
+            // Right Bumper = Shooter at a target RPM from the tag distance (ShooterRpmTable),
+            //                Transfer (0.51) + Intake (0.40) feed once the shooter reaches that RPM
             // Right Trigger = Disabled / Commented out
-            // Left Trigger = Intake motor ONLY (.75)
+            // Left Trigger = Intake motor ONLY (.50)
             if (gamepad1.right_bumper) {
-                shooterMotor.setPower(MAX_SHOOTER_POWER);
+                double targetRPM = ShooterRpmTable.rpmForDistance(shotDistance);
+                shooterMotor.setVelocity(ShooterRpmTable.rpmToDegreesPerSecond(targetRPM), AngleUnit.DEGREES);
                 double shooterRPM = Math.abs(shooterMotor.getVelocity(AngleUnit.DEGREES) / 6.0);
-                if (shooterRPM > 27) {
+                boolean ready = ShooterRpmTable.isReady(shooterRPM, targetRPM);
+                if (ready) {
                     transferMotor.setPower(.51  );
                     intakeMotor.setPower(.40);
                 } else {
                     transferMotor.setPower(0);
                     intakeMotor.setPower(0);
                 }
-                telemetry.addData("Shooter RPM", "%.0f", shooterRPM);
-                telemetry.addData("Shooter Mode (RB)", "Shooter: %.2f, Transfer: %s, Intake: %s",
-                        MAX_SHOOTER_POWER,
-                        (shooterRPM > 27 ? "0.51" : "Waiting"),
-                        (shooterRPM > 27 ? "1.00" : "0.00"));
+                telemetry.addData("Tag range (in)", "%.1f%s", shotDistance, targetFound ? "" : " (last seen)");
+                telemetry.addData("Shooter RPM", "%.1f / target %.1f", shooterRPM, targetRPM);
+                telemetry.addData("Shooter Mode (RB)", "Transfer: %s, Intake: %s",
+                        (ready ? "0.51" : "Waiting"),
+                        (ready ? "0.40" : "0.00"));
             }
             // Right Trigger code commented out:
             // else if (gamepad1.right_trigger > 0) {

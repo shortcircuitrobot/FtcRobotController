@@ -77,7 +77,11 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
  *
  *  auto.shooter(seconds)       Spin up and shoot for this many seconds, then stop. Feeds
  *                              (transfer + intake) only when the shooter is up to speed.
+ *                              Uses the RPM for 36" from ShooterRpmTable.
  *                                                                   Example: auto.shooter(7)
+ *
+ *  auto.shooter(seconds, inches)  Same, but the RPM comes from ShooterRpmTable for that
+ *                              distance to the AprilTag.            Example: auto.shooter(7, 48)
  *
  *  auto.intake(seconds)        Run the intake (0.50) for this many seconds, then stop.
  *                                                                   Example: auto.intake(3)
@@ -190,6 +194,7 @@ public class PedroAuto {
         intakeMotor = hardwareMap.get(DcMotor.class, "intake_motor");
         shooterMotor.setDirection(DcMotor.Direction.FORWARD);
         shooterMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+        shooterMotor.setMode(DcMotor.RunMode.RUN_USING_ENCODER); // needed for setVelocity() (RPM control)
         transferMotor.setDirection(DcMotor.Direction.REVERSE);
         transferMotor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         intakeMotor.setDirection(DcMotor.Direction.REVERSE);
@@ -572,8 +577,8 @@ public class PedroAuto {
      * Spins up and shoots for the given number of seconds, then stops.
      *
      * Every loop it does the same if-check as the TeleOp right bumper:
-     *  - shooter always on
-     *  - if the shooter is above SHOOTER_READY_RPM -> transfer + intake feed
+     *  - shooter held at the ShooterRpmTable RPM for 36" (velocity control)
+     *  - if the shooter has reached that RPM -> transfer + intake feed
      *  - otherwise -> transfer + intake wait
      *
      * Example: auto.shooter(7) shoots for 7 seconds.
@@ -581,14 +586,29 @@ public class PedroAuto {
      * Returns a Command: put it inside sequential(...) like any other step.
      */
     public Command shooter(double seconds) {
+        return shooter(seconds, ShooterRpmTable.DEFAULT_DISTANCE_IN);
+    }
+
+    /**
+     * Same as shooter(seconds), but the shooter RPM is picked from ShooterRpmTable
+     * for the given distance to the AprilTag (inches), using velocity control.
+     * Feeds once the shooter reaches ShooterRpmTable.READY_FRACTION of that RPM.
+     *
+     * Example: auto.shooter(7, 48) shoots for 7 seconds at the RPM for 48".
+     *
+     * Returns a Command: put it inside sequential(...) like any other step.
+     */
+    public Command shooter(double seconds, double distanceInches) {
+        double targetRPM = ShooterRpmTable.rpmForDistance(distanceInches);
         return sequential(
                 race(
                         // runs every loop...
                         infinite(() -> {
-                            shooterMotor.setPower(SHOOTER_POWER);
+                            shooterMotor.setVelocity(ShooterRpmTable.rpmToDegreesPerSecond(targetRPM), AngleUnit.DEGREES);
                             double shooterRPM = getShooterRPM();
+                            boolean ready = ShooterRpmTable.isReady(shooterRPM, targetRPM);
 
-                            if (shooterRPM > SHOOTER_READY_RPM) {
+                            if (ready) {
                                 // Shooter is up to speed: feed game pieces into it
                                 transferMotor.setPower(TRANSFER_POWER);
                                 intakeMotor.setPower(INTAKE_POWER);
@@ -598,8 +618,8 @@ public class PedroAuto {
                                 intakeMotor.setPower(0);
                             }
 
-                            telemetry.addData("Shooter RPM", "%.0f", shooterRPM);
-                            telemetry.addData("Shooter", shooterRPM > SHOOTER_READY_RPM ? "FEEDING" : "Spinning up");
+                            telemetry.addData("Shooter RPM", "%.1f / target %.1f (%.0f in)", shooterRPM, targetRPM, distanceInches);
+                            telemetry.addData("Shooter", ready ? "FEEDING" : "Spinning up");
                         }),
                         // ...until the time is up
                         waitMs(seconds * 1000)
