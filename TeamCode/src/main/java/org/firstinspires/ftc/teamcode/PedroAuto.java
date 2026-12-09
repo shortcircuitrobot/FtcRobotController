@@ -17,6 +17,7 @@ import com.pedropathing.ivy.Command;
 import com.pedropathing.ivy.Scheduler;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
+import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.HardwareMap;
@@ -72,6 +73,11 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
  *  auto.goToBlueGardenLong()   BLUE version of goToGardenLong() (red route rotated 180°).
  *                              Call at ~(87.15, 15.09) facing -90, ends at the blue garden (132.43, 135).
  *
+ *  auto.closeShootingPosition()
+ *                              From the garden (after goToGardenShort): backward 45.7", turn to
+ *                              -90, backward 5", shoot 5 s, forward 4", turn to -60,
+ *                              then park at (3, 98).
+ *
  *  auto.goToRedParkingShort()  RED. From wherever the robot is: turn to face the red parking
  *                              spot (12, 105), then drive forward straight to it.
  *
@@ -91,6 +97,10 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
  *                              Set up the follower, shooter, transfer and intake (once).
  *  auto.setStartPose(pose)     Tell the robot where it starts (during INIT and after PLAY).
  *  auto.update()               Call once EVERY loop (INIT and main) - this makes everything run.
+ *  auto.init(this, start, camera)
+ *                              The whole INIT loop in one line: until PLAY is pressed, keeps the
+ *                              start pose locked, calls update(), and shows status, AprilTag
+ *                              found (true/false) and the pose on the Driver Hub.
  *  auto.stopAll()              Stop EVERYTHING: cancel the rest of the routine, stop driving
  *                              (Pedro), and turn off shooter, transfer, intake.
  *  auto.stopShooter()          Stop shooter, transfer and intake immediately.
@@ -246,6 +256,31 @@ public class PedroAuto {
         telemetry.addData("Intake power", "%.2f", intakeMotor.getPower());
         telemetry.addData("Transfer power", "%.2f", transferMotor.getPower());
         telemetry.addData("Shooter power", "%.2f", shooterMotor.getPower());
+    }
+
+    // ---------------- INIT loop ----------------
+
+    /**
+     * The whole INIT loop: runs until PLAY (or STOP) is pressed.
+     * Every loop it locks the start pose, calls update(), and shows the status,
+     * whether the camera sees an AprilTag, and the robot's pose on the Driver Hub.
+     *
+     * Call it in runOpMode() right after creating PedroAuto and Camera:
+     *     auto.init(this, start, camera);
+     *
+     * @param opMode the OpMode (pass "this")
+     * @param start  where the robot starts on the field
+     * @param camera the Limelight camera
+     */
+    public void init(LinearOpMode opMode, Pose start, Camera camera) {
+        while (!opMode.isStarted() && !opMode.isStopRequested()) {
+            setStartPose(start);
+            update();
+            telemetry.addData("Status", "INIT - Locked to Starting Coordinates");
+            telemetry.addData("AprilTag found", camera.isAprilTagFound());
+            showPose();
+            telemetry.update();
+        }
     }
 
     // ---------------- Wait ----------------
@@ -457,6 +492,33 @@ public class PedroAuto {
     private double fieldHeading(double redDegrees, boolean blue) {
         double rad = Math.toRadians(blue ? redDegrees + 180 : redDegrees);
         return Math.atan2(Math.sin(rad), Math.cos(rad));
+    }
+
+    /**
+     * Goes from the garden back to the close shooting position (Pedro Pathing).
+     * Call it right after goToGardenShort() (robot at about (9.57, 9.5) facing 180):
+     *  1. Drive backward 45.7" (back along the start wall).
+     *  2. Turn in place to -90 (back of the robot / shooter toward the field).
+     *  3. Drive backward 5".
+     *  4. Shoot for 5 seconds.
+     *  5. Drive forward 4" (ends at about (55.27, 9.5), facing -90).
+     *  6. Turn to -60.
+     *  7. Go to the parking zone (3, 98).
+     *
+     * Example: auto.closeShootingPosition()
+     *
+     * Returns a Command: put it inside sequential(...) like any other step.
+     */
+    public Command closeShootingPosition() {
+        return sequential(
+                backward(45.7),
+                turnTo(-90),
+                backward(5),
+                shooter(5),
+                forward(4),    // ends at about (55.27, 9.5), facing -90
+                turnTo(-60),
+                goTo(3, 98)    // parking zone
+        );
     }
 
     /**

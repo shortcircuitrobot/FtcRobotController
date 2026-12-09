@@ -41,6 +41,10 @@ package org.firstinspires.ftc.teamcode;
  *                              Call it at ~(86.77, 133.52): turn to 0, drive to (134.43, 134.5),
  *                              intake 2.5 more seconds there.
  *
+ *  auto.closeShootingPosition()  From the garden (after goToGardenShort): drive backward 45.7",
+ *                              turn to -90, drive backward 5", shoot 5 s, forward 4",
+ *                              turn to -60, then park at (3, 98).
+ *
  *  auto.goToRedParkingShort()  Short route to the RED parking zone (Pedro Pathing): from wherever
  *                              the robot is, turn to face (12, 105), then drive forward straight to it.
  *
@@ -63,6 +67,9 @@ package org.firstinspires.ftc.teamcode;
  *
  *  auto.setStartPose(pose)   Tell the robot where it starts (during INIT and after PLAY).
  *  auto.update()             Call once every loop - this is what makes everything run.
+ *  auto.init(this, start, camera)
+ *                            The whole INIT loop in one line: until PLAY, locks the start
+ *                            pose, calls update(), shows AprilTag found + pose.
  *  auto.showPose()           Add X, Y, heading to telemetry.
  *  auto.getPose()            Where the robot is right now.
  *  auto.getShooterRPM()      Shooter speed right now.
@@ -86,6 +93,8 @@ package org.firstinspires.ftc.teamcode;
  */
 
 import static com.pedropathing.ivy.Scheduler.schedule;
+import static com.pedropathing.ivy.commands.Commands.instant;
+import static com.pedropathing.ivy.commands.Commands.lazy;
 import static com.pedropathing.ivy.groups.Groups.sequential;
 
 import com.pedropathing.api.PoseFactory;
@@ -99,43 +108,51 @@ public class PedroAutoTest extends LinearOpMode {
     // Start: same spot as AutoRedWait, FRONT facing the starting wall (-90°)
     private final Pose start = PoseFactory.degrees().of(57.481, 8.5268, -90);
 
+    // Saved camera answer: true = AprilTag was found, false = not found.
+    // Filled in ONCE right after the first shot, used after the garden.
+    private boolean tagFound = false;
+
     @Override
     public void runOpMode() {
         PedroAuto auto = new PedroAuto(hardwareMap, telemetry);
+        Camera camera = new Camera(hardwareMap);   // connects to the Limelight
 
-        // INIT: keep the starting pose locked until PLAY
-        while (!isStarted() && !isStopRequested()) {
-            auto.setStartPose(start);
-            auto.update();
-            telemetry.addData("Status", "INIT - Locked to Starting Coordinates");
-            auto.showPose();
-            telemetry.update();
-        }
+        // INIT: keep the starting pose locked until PLAY (calls update() every loop)
+        auto.init(this, start, camera);
 
         waitForStart();
         if (isStopRequested()) return;
 
         auto.setStartPose(start);
 
-        // Test routine: one of each method
+        // Test routine
         schedule(sequential(
-                auto.backward(5),// drive 17" forward
-              //  auto.waitSeconds(1),   // wait 1 second
-               // auto.shooter(5),     // shoot for 7 seconds
-               // auto.forward(4),    // drive 15" backward -> about (57.5, 10.5), the short-route start
-               // auto.goToGardenShort(), // turn to 180, drive into the garden (intake on that drive)
-                //auto.backward(45.7),
-                //auto.turnTo(-90),
-                //auto.backward(5),
-                //auto.shooter(5),
-                //auto.forward(4),// ends at about (55.27, 9.5), facing -90
-                auto.turnTo(-60),
-                auto.goTo(3,98)
+                auto.backward(5),   // drive away from the wall
+                auto.shooter(5),    // shoot for 5 seconds
 
+                // Check the camera ONCE and save the answer (no if here - the robot keeps going)
+                instant(() -> tagFound = camera.isAprilTagFound()),
+
+                // The rest of the routine runs either way
+                auto.forward(4),        // -> about (57.5, 10.5), the short-route start
+                auto.goToGardenShort(), // turn to 180, drive into the garden (intake on that drive)
+
+                // After the garden: look at the saved answer
+                lazy(() -> {
+                    if (tagFound) {
+                        // AprilTag WAS found -> go back, turn to -90, shoot again, then park
+                        return auto.closeShootingPosition(); // go back, shoot, then park
+                    } else {
+                        // AprilTag NOT found -> just go to the parking zone
+                        return auto.goTo(3, 98);
+                    }
+                })
         ));
 
         while (opModeIsActive()) {
             auto.update();
+            telemetry.addData("AprilTag found", camera.isAprilTagFound());
+            telemetry.addData("Saved tagFound", tagFound);
             auto.showPose();
             telemetry.update();
         }
