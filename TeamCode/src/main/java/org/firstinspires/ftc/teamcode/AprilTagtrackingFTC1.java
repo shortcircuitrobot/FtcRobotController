@@ -202,7 +202,7 @@ public class AprilTagtrackingFTC1 extends LinearOpMode
             // Remember the latest tag distance so the shooter RPM can follow it.
             // If the tag is lost, keep the last distance we saw.
             if (targetFound) {
-                shotDistance = tagRange;
+                shotDistance = desiredTag.ftcPose.range;
             }
 
             // Tell the driver what we see, and what to do.
