@@ -30,28 +30,22 @@
 package org.firstinspires.ftc.teamcode;
 
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
+import com.qualcomm.hardware.limelightvision.LLResult;
+import com.qualcomm.hardware.limelightvision.LLResultTypes;
+import com.qualcomm.hardware.limelightvision.Limelight3A;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
+import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.util.Range;
-import org.firstinspires.ftc.robotcore.external.hardware.camera.BuiltinCameraDirection;
-import org.firstinspires.ftc.robotcore.external.hardware.camera.WebcamName;
-import org.firstinspires.ftc.robotcore.external.hardware.camera.controls.ExposureControl;
-import org.firstinspires.ftc.robotcore.external.hardware.camera.controls.GainControl;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
-import org.firstinspires.ftc.vision.VisionPortal;
+import org.firstinspires.ftc.robotcore.external.navigation.Pose3D;
+import org.firstinspires.ftc.robotcore.external.navigation.Position;
 import org.firstinspires.ftc.vision.apriltag.AprilTagDetection;
-import org.firstinspires.ftc.vision.apriltag.AprilTagGameDatabase;
-import org.firstinspires.ftc.vision.apriltag.AprilTagLibrary;
-import org.firstinspires.ftc.vision.apriltag.AprilTagProcessor;
-import org.firstinspires.ftc.vision.apriltag.AprilTagSingleDetection;
-
-import java.util.List;
-import java.util.concurrent.TimeUnit;
 
 /*
  * This OpMode illustrates using a camera to locate and drive towards a specific AprilTag.
@@ -111,7 +105,7 @@ public class AprilTagtrackingFTC1 extends LinearOpMode
     final double MAX_AUTO_SPEED = 0.5;   //  Clip the approach speed to this max value (adjust for your robot)
     final double MAX_AUTO_STRAFE= 0.5;   //  Clip the strafing speed to this max value (adjust for your robot)
     final double MAX_AUTO_TURN  = 0.36;  //  Clip the turn speed to this max value (increased by 20% from 0.3)
-    final double MAX_SHOOTER_POWER = 0.535; //  Max power for the shooter motor (53%)
+    final double MAX_SHOOTER_POWER = 0.32; //  Max power for the shooter motor (53%)
 
     private DcMotor frontLeftDrive = null;  //  Used to control the left front drive wheel
     private DcMotor frontRightDrive = null;  //  Used to control the right right drive wheel
@@ -123,11 +117,23 @@ public class AprilTagtrackingFTC1 extends LinearOpMode
     private DcMotor transferMotor = null;//  Used to control transfer motor
     private CRServo frontrightservo = null;       //  Intake servo
 
-    private static final boolean USE_WEBCAM = true;  // Set true to use a webcam, or false for a phone camera
     private static final int DESIRED_TAG_ID = -1;     // Choose the tag you want to approach or set to -1 for ANY tag.
-    private VisionPortal visionPortal;               // Used to manage the video source.
-    private AprilTagProcessor aprilTag;              // Used for managing the AprilTag detection process.
-    private AprilTagSingleDetection desiredTag = null;     // Used to hold the data for a detected AprilTag
+
+    // Limelight 3A camera (robot configuration name "limelight", Ethernet device)
+    private static final String LIMELIGHT_NAME = "limelight";
+    private static final int APRILTAG_PIPELINE = 0;   // Limelight pipeline set up for AprilTags
+    private static final long MAX_STALENESS_MS = 100; // ignore Limelight results older than this
+    private static final double METERS_TO_INCHES = 39.3701;
+    private Limelight3A limelight = null;
+
+    // Data for the tag we are tracking (filled in every loop when a tag is found)
+    private int    tagId      = -1;
+    private double tagX       = 0;   // inches, + = tag is to the right of the camera
+    private double tagY       = 0;   // inches, + = tag is below the camera
+    private double tagZ       = 0;   // inches, straight out from the camera
+    private double tagRange   = 0;   // inches, flat distance from camera to tag
+    private double tagBearing = 0;   // degrees, + = tag is to the LEFT (same sign as the old ftcPose.bearing)
+    private double tagYaw     = 0;   // degrees, how much the tag is turned relative to the camera
 
 
     private GoBildaPinpointDriver pinpoint = null;   // GoBilda Pinpoint Odometry Computer
@@ -192,58 +198,24 @@ public class AprilTagtrackingFTC1 extends LinearOpMode
 
         while (opModeIsActive())
         {
-            targetFound = false;
-            desiredTag  = null;
-
-            // Step through the list of detected tags and look for a matching tag
-            if (aprilTag != null) {
-                List<AprilTagDetection> currentDetections = aprilTag.getDetections();
-                for (AprilTagDetection detection : currentDetections) {
-                    if (detection instanceof AprilTagSingleDetection) {
-                        AprilTagSingleDetection singleDetection = (AprilTagSingleDetection) detection;
-                        // Look to see if we have size info on this tag.
-                        if (singleDetection.metadata != null) {
-                            //  Check to see if we want to track towards this tag.
-                            if ((DESIRED_TAG_ID < 0) || (singleDetection.id == DESIRED_TAG_ID)) {
-                                // Yes, we want to use this tag.
-                                targetFound = true;
-                                desiredTag = singleDetection;
-                                break;  // don't look any further.
-                            } else {
-                                // This tag is in the library, but we do not want to track it right now.
-                                telemetry.addData("Skipping", "Tag ID %d is not desired", singleDetection.id);
-                            }
-                        } else {
-                            // This tag is NOT in the library, so we don't have enough information to track to it.
-                            telemetry.addData("Unknown", "Tag ID %d is not in TagLibrary", singleDetection.id);
-                        }
-                    }
-                }
-            }
+            // Ask the Limelight for the newest AprilTag data
+            targetFound = findTag();
 
             // Remember the latest tag distance so the shooter RPM can follow it.
             // If the tag is lost, keep the last distance we saw.
             if (targetFound) {
+                shotDistance = tagRange;
+                AprilTagDetection desiredTag = null;
                 shotDistance = desiredTag.ftcPose.range;
             }
 
             // Tell the driver what we see, and what to do.
             if (targetFound) {
                 telemetry.addData("\n>","HOLD Left-Bumper to Drive to Target\n");
-                telemetry.addLine(String.format("Found ID %d (%s)", desiredTag.id, desiredTag.metadata.name));
-                telemetry.addLine(String.format("XYZ %6.1f %6.1f %6.1f  (inch)",
-                        desiredTag.ftcPose.x,
-                        desiredTag.ftcPose.y,
-                        desiredTag.ftcPose.z));
-                telemetry.addLine(String.format("PRY %6.1f %6.1f %6.1f  (deg)",
-                        desiredTag.ftcPose.pitch,
-
-                        desiredTag.ftcPose.roll,
-                        desiredTag.ftcPose.yaw));
-                telemetry.addLine(String.format("RBE %6.1f %6.1f %6.1f  (inch, deg, deg)",
-                        desiredTag.ftcPose.range,
-                        desiredTag.ftcPose.bearing,
-                        desiredTag.ftcPose.elevation));
+                telemetry.addLine(String.format("Found ID %d", tagId));
+                telemetry.addLine(String.format("XYZ %6.1f %6.1f %6.1f  (inch)", tagX, tagY, tagZ));
+                telemetry.addLine(String.format("Range %6.1f in, Bearing %6.1f deg, Yaw %6.1f deg",
+                        tagRange, tagBearing, tagYaw));
             } else {
                 telemetry.addData("\n>","Drive using joysticks to find valid target\n");
             }
@@ -252,9 +224,9 @@ public class AprilTagtrackingFTC1 extends LinearOpMode
             if (gamepad1.left_bumper && targetFound) {
 
                 // Determine heading, range and Yaw (tag image rotation) error so we can use them to control the robot automatically.
-                double  rangeError      = (desiredTag.ftcPose.range - DESIRED_DISTANCE);
-                double  headingError    = desiredTag.ftcPose.bearing;
-                double  yawError        = desiredTag.ftcPose.yaw;
+                double  rangeError      = (tagRange - DESIRED_DISTANCE);
+                double  headingError    = tagBearing;
+                double  yawError        = tagYaw;
 
                 // Use the speed and turn "gains" to calculate how we want the robot to move.
                 drive  = Range.clip(rangeError * SPEED_GAIN, -MAX_AUTO_SPEED, MAX_AUTO_SPEED);
@@ -266,7 +238,7 @@ public class AprilTagtrackingFTC1 extends LinearOpMode
 
                 // Drive using Left Stick Y for forward/back drive
                 drive  = -gamepad1.left_stick_y;          // Drive forward/backward based on Left Stick Y
-                strafe = -gamepad1.left_stick_x  / 2.0;  // Reduce strafe rate to 50%.
+                strafe = -gamepad1.left_stick_x;  // Reduce strafe rate to 50%.
                 turn   = -gamepad1.right_stick_x / 2.0;  // Turn rate increased by 20% (40% max power, /2.5 instead of /3.0).
 
                 telemetry.addData("Manual","Drive %5.2f, Strafe %5.2f, Turn %5.2f ", drive, strafe, turn);
@@ -387,88 +359,45 @@ public class AprilTagtrackingFTC1 extends LinearOpMode
     }
 
     /**
-     * Initialize the AprilTag processor.
+     * Connect to the Limelight 3A, switch to the AprilTag pipeline and start it.
      */
     private void initAprilTag() {
-        // Create the AprilTag library by using a builder.
-        AprilTagLibrary.Builder tagLibraryBuilder = new AprilTagLibrary.Builder();
-
-        // Add the official FTC game tags to the builder
-        tagLibraryBuilder.addTags(AprilTagGameDatabase.getCurrentGameTagLibrary());
-
-        // Override or add tags 0-19 with the custom 6.75 inch size
-        for (int id = 0; id < 20; id++) {
-            tagLibraryBuilder.addTag(
-                    id,
-                    "Tag " + id,
-                    6.75,
-                    DistanceUnit.INCH);
-        }
-        AprilTagLibrary tagLibrary = tagLibraryBuilder.build();
-
-        // Create the AprilTag processor by using a builder.
-        aprilTag = new AprilTagProcessor.Builder()
-                .setDrawAxes(false)
-                .setDrawCubeProjection(false)
-                .setDrawTagOutline(true)
-                .setTagFamily(AprilTagProcessor.TagFamily.TAG_36h11)
-                .setTagLibrary(tagLibrary)
-                .setOutputUnits(DistanceUnit.INCH, AngleUnit.DEGREES)
-                .build();
-
-        // Adjust Image Decimation to trade-off detection-range for detection-rate.
-        aprilTag.setDecimation(3);
-
-        // Create the vision portal by using a builder.
-        if (USE_WEBCAM) {
-            visionPortal = new VisionPortal.Builder()
-                    .setCamera(hardwareMap.get(WebcamName.class, "Webcam 1"))
-                    .setCameraResolution(new android.util.Size(640, 480))
-                    .addProcessor(aprilTag)
-                    .build();
-        } else {
-            visionPortal = new VisionPortal.Builder()
-                    .setCamera(BuiltinCameraDirection.BACK)
-                    .addProcessor(aprilTag)
-                    .build();
-        }
+        limelight = hardwareMap.get(Limelight3A.class, LIMELIGHT_NAME);
+        limelight.setPollRateHz(100);
+        limelight.pipelineSwitch(APRILTAG_PIPELINE);
+        limelight.start();
     }
 
-    /*
-     Manually set the camera gain and exposure.
-     This can only be called AFTER calling initAprilTag(), and only works for Webcams;
-    */
-    private void    setManualExposure(int exposureMS, int gain) {
-        // Wait for the camera to be open, then use the controls
+    /**
+     * Looks at the newest Limelight result for the tag we want (DESIRED_TAG_ID, or any tag if -1).
+     * If found, fills in tagId, tagX/Y/Z, tagRange, tagBearing and tagYaw and returns true.
+     */
+    private boolean findTag() {
+        if (limelight == null) return false;
 
-        if (visionPortal == null) {
-            return;
-        }
+        LLResult result = limelight.getLatestResult();
+        if (result == null || !result.isValid()) return false;          // no usable data
+        if (result.getStaleness() > MAX_STALENESS_MS) return false;     // too old, not live
 
-        // Make sure camera is streaming before we try to set the exposure controls
-        if (visionPortal.getCameraState() != VisionPortal.CameraState.STREAMING) {
-            telemetry.addData("Camera", "Waiting");
-            telemetry.update();
-            while (!isStopRequested() && (visionPortal.getCameraState() != VisionPortal.CameraState.STREAMING)) {
-                sleep(20);
+        for (LLResultTypes.FiducialResult tag : result.getFiducialResults()) {
+            if (DESIRED_TAG_ID >= 0 && tag.getFiducialId() != DESIRED_TAG_ID) {
+                telemetry.addData("Skipping", "Tag ID %d is not desired", tag.getFiducialId());
+                continue;
             }
-            telemetry.addData("Camera", "Ready");
-            telemetry.update();
-        }
 
-        // Set camera controls unless we are stopping.
-        if (!isStopRequested())
-        {
-            ExposureControl exposureControl = visionPortal.getCameraControl(ExposureControl.class);
-            if (exposureControl.getMode() != ExposureControl.Mode.Manual) {
-                exposureControl.setMode(ExposureControl.Mode.Manual);
-                sleep(50);
-            }
-            exposureControl.setExposure((long)exposureMS, TimeUnit.MILLISECONDS);
-            sleep(20);
-            GainControl gainControl = visionPortal.getCameraControl(GainControl.class);
-            gainControl.setGain(gain);
-            sleep(20);
+            // Where the tag is, measured from the camera (Limelight gives meters)
+            Pose3D tagPose = tag.getTargetPoseCameraSpace();
+            Position pos = tagPose.getPosition();
+            tagX = pos.x * METERS_TO_INCHES;   // right
+            tagY = pos.y * METERS_TO_INCHES;   // down
+            tagZ = pos.z * METERS_TO_INCHES;   // forward
+
+            tagId      = tag.getFiducialId();
+            tagRange   = Math.hypot(tagX, tagZ);                         // flat distance to the tag
+            tagBearing = -tag.getTargetXDegrees();                       // Limelight: + = right, so flip it
+            tagYaw     = tagPose.getOrientation().getYaw(AngleUnit.DEGREES);
+            return true;                                                 // use the first matching tag
         }
+        return false;
     }
 }
