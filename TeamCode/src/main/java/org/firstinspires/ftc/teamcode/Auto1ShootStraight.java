@@ -89,12 +89,10 @@ package org.firstinspires.ftc.teamcode;
  *  PARK_SHORT_START_X/Y, PARK_SHORT_END_X/Y,
  *  TURN_TOLERANCE_DEG, TURN_TIMEOUT_MS
  *
- * ============================================================================
+ *
  */
 
 import static com.pedropathing.ivy.Scheduler.schedule;
-import static com.pedropathing.ivy.commands.Commands.instant;
-import static com.pedropathing.ivy.commands.Commands.lazy;
 import static com.pedropathing.ivy.groups.Groups.sequential;
 
 import com.pedropathing.api.PoseFactory;
@@ -102,8 +100,8 @@ import com.pedropathing.math.Pose;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 
-@Autonomous(name = "PedroAutoTest", group = "Autonomous")
-public class PedroAutoTest extends LinearOpMode {
+@Autonomous(name = "auto1(ShootStraight)", group = "Autonomous")
+public class Auto1ShootStraight extends LinearOpMode {
 
     // Start: same spot as AutoRedWait, FRONT facing the starting wall (-90°)
     private final Pose start = PoseFactory.degrees().of(57.481, 8.5268, -90);
@@ -127,26 +125,27 @@ public class PedroAutoTest extends LinearOpMode {
 
         // Test routine
         schedule(sequential(
-                auto.backward(5),   // drive away from the wall
-                auto.shooter(5),    // shoot for 5 seconds
+                auto.backward(3),   // drive away from the wall
+                auto.shooter(10),    // shoot for 5 seconds
 
-                // Check the camera ONCE and save the answer (no if here - the robot keeps going)
-                instant(() -> tagFound = camera.isAprilTagFound()),
+//                // Check the camera ONCE and save the answer (no if here - the robot keeps going)
+//                instant(() -> tagFound = camera.isAprilTagFound()),
 
                 // The rest of the routine runs either way
-                auto.forward(4),        // -> about (57.5, 10.5), the short-route start
+                auto.forward(2),        // -> about (57.5, 10.5), the short-route start
                 auto.goToGardenShort(), // turn to 180, drive into the garden (intake on that drive)
-
+                auto.goTo(12, 90),
+                auto.backward(2)
                 // After the garden: look at the saved answer
-                lazy(() -> {
-                    if (tagFound) {
-                        // AprilTag WAS found -> go back, turn to -90, shoot again, then park
-                        return auto.closeShootingPosition(); // go back, shoot, then park
-                    } else {
-                        // AprilTag NOT found -> just go to the parking zone
-                        return auto.goTo(3, 98);
-                    }
-                })
+//                lazy(() -> {
+//                    if (tagFound) {
+//                        // AprilTag WAS found -> go back, turn to -90, shoot again, then park
+//                        return auto.closeShootingPosition(); // go back, shoot, then park
+//                    } else {
+//                        // AprilTag NOT found -> just go to the parking zone
+//                        return auto.goTo(12, 90);
+//                    }
+//                })
         ));
 
         while (opModeIsActive()) {

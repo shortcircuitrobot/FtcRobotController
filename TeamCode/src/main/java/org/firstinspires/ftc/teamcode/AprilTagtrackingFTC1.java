@@ -103,7 +103,8 @@ public class AprilTagtrackingFTC1 extends LinearOpMode
     final double MAX_AUTO_SPEED = 0.5;   //  Clip the approach speed to this max value (adjust for your robot)
     final double MAX_AUTO_STRAFE= 0.5;   //  Clip the strafing speed to this max value (adjust for your robot)
     final double MAX_AUTO_TURN  = 0.36;  //  Clip the turn speed to this max value (increased by 20% from 0.3)
-    final double MAX_SHOOTER_POWER = 0.535; //  Max power for the shooter motor (53%)
+    final double MAX_SHOOTER_POWER = .480
+            ; //  Max power for the shooter motor (53%)
 
     private DcMotor frontLeftDrive = null;  //  Used to control the left front drive wheel
     private DcMotor frontRightDrive = null;  //  Used to control the right right drive wheel
@@ -226,7 +227,7 @@ public class AprilTagtrackingFTC1 extends LinearOpMode
 
                 // Drive using Left Stick Y for forward/back drive
                 drive  = -gamepad1.left_stick_y;          // Drive forward/backward based on Left Stick Y
-                strafe = -gamepad1.left_stick_x  / 2.0;  // Reduce strafe rate to 50%.
+                strafe = -gamepad1.left_stick_x;         // Full strafe rate (up to 100%).
                 turn   = -gamepad1.right_stick_x / 2.0;  // Turn rate increased by 20% (40% max power, /2.5 instead of /3.0).
 
                 telemetry.addData("Manual","Drive %5.2f, Strafe %5.2f, Turn %5.2f ", drive, strafe, turn);
@@ -239,7 +240,7 @@ public class AprilTagtrackingFTC1 extends LinearOpMode
             if (gamepad1.right_bumper) {
                 shooterMotor.setPower(MAX_SHOOTER_POWER);
                 double shooterRPM = Math.abs(shooterMotor.getVelocity(AngleUnit.DEGREES) / 6.0);
-                if (shooterRPM > 27) {
+                if (shooterRPM > 25) {
                     transferMotor.setPower(.51  );
                     intakeMotor.setPower(.40);
                 } else {

@@ -133,10 +133,10 @@ import org.firstinspires.ftc.teamcode.pedro.Constants;
 public class PedroAuto {
 
     // ---------------- Shooter settings (same as the TeleOp in AprilTagtrackingFTC1) ----------------
-    public static final double SHOOTER_POWER = 0.535;   // shooter flywheel power
+    public static final double SHOOTER_POWER = 0.49;   // shooter flywheel power
     public static final double TRANSFER_POWER = 0.51;   // feeds game pieces into the shooter
     public static final double INTAKE_POWER = 0.40;     // pushes game pieces while shooting
-    public static final double SHOOTER_READY_RPM = 27;  // feed only once the shooter is above this
+    public static final double SHOOTER_READY_RPM = 24;  // feed only once the shooter is above this
 
     // ---------------- Intake settings (same as the TeleOp left trigger in AprilTagtrackingFTC1) ----------------
     public static final double INTAKE_ONLY_POWER = 0.50; // intake power when just picking up game pieces
@@ -160,8 +160,8 @@ public class PedroAuto {
     // goToGardenShort() route: call it when the robot is at about (57.23, 10.48)
     public static final double GARDEN_SHORT_START_X = 57.23;  // where the robot should be when called
     public static final double GARDEN_SHORT_START_Y = 10.48;
-    public static final double GARDEN_SHORT_END_X = 9.57;     // end: the garden (was 11.57, moved 2" further forward)
-    public static final double GARDEN_SHORT_END_Y = 9.5;      // 18"-wide robot facing 180: side touches the wall at Y=9,
+    public static final double GARDEN_SHORT_END_X = 8;     // end: the garden (was 11.57, moved 2" further forward)
+    public static final double GARDEN_SHORT_END_Y = 8.68;      // 18"-wide robot facing 180: side touches the wall at Y=9,
                                                               // so 9.5 leaves about a 0.5" gap (lower = closer, 9 = touching)
     public static final double GARDEN_SHORT_END_DEG = 180;    // turn to this, then drive in (intake first)
     public static final double GARDEN_SHORT_EXTRA_INTAKE_MS = 2500; // keep intaking this long after arriving
@@ -278,6 +278,7 @@ public class PedroAuto {
             update();
             telemetry.addData("Status", "INIT - Locked to Starting Coordinates");
             telemetry.addData("AprilTag found", camera.isAprilTagFound());
+            camera.showDebug(telemetry);   // Limelight details (to debug detection)
             showPose();
             telemetry.update();
         }
@@ -500,7 +501,7 @@ public class PedroAuto {
      *  1. Drive backward 45.7" (back along the start wall).
      *  2. Turn in place to -90 (back of the robot / shooter toward the field).
      *  3. Drive backward 5".
-     *  4. Shoot for 5 seconds.
+     *  4. Shoot for 8 seconds.
      *  5. Drive forward 4" (ends at about (55.27, 9.5), facing -90).
      *  6. Turn to -60.
      *  7. Go to the parking zone (3, 98).
@@ -511,13 +512,13 @@ public class PedroAuto {
      */
     public Command closeShootingPosition() {
         return sequential(
-                backward(45.7),
+                backward(46.9),
                 turnTo(-90),
-                backward(5),
-                shooter(5),
-                forward(4),    // ends at about (55.27, 9.5), facing -90
+                backward(2),
+                shooter(8),
+                forward(1),    // ends at about (55.27, 9.5), facing -90
                 turnTo(-60),
-                goTo(3, 98)    // parking zone
+                goTo(12, 90)    // parking zone
         );
     }
 
@@ -657,7 +658,7 @@ public class PedroAuto {
                             } else {
                                 // Still spinning up: don't feed yet
                                 transferMotor.setPower(0);
-                                intakeMotor.setPower(0);
+                                intakeMotor.setPower(0.4);
                             }
 
                             telemetry.addData("Shooter RPM", "%.0f", shooterRPM);
